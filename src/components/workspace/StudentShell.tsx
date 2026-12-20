@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   HomeIcon,
   AcademicCapIcon,
+  ChatBubbleLeftRightIcon,
   ClockIcon,
   ShieldCheckIcon,
   DocumentTextIcon,
@@ -22,6 +23,11 @@ import { parseToday, useToday } from "./NextStep";
 const destinations = [
   { href: "/home", label: "Home", icon: HomeIcon },
   { href: "/coaching", label: "Practice", icon: AcademicCapIcon },
+  {
+    href: "/english-communication",
+    label: "English Communication",
+    icon: ChatBubbleLeftRightIcon,
+  },
   { href: "/assessments", label: "Assessments", icon: ShieldCheckIcon, assigned: true },
   { href: "/history", label: "Progress", icon: ClockIcon },
   { href: "/ai-resume", label: "Resume", icon: DocumentTextIcon },
@@ -30,6 +36,7 @@ const titles: Record<string, string> = {
   home: "Home",
   practice: "Learning workspace",
   coaching: "Practice",
+  "english-communication": "English Communication",
   "mock-interviews": "Practice",
   history: "Progress",
   profile: "Profile",

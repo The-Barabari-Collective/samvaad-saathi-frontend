@@ -22,6 +22,13 @@ import { useEffect, useState } from "react";
 export type LearningArea = "mock" | "coaching" | "legacy";
 const MODULES = [
   {
+    key: "english_communication",
+    title: "English Communication",
+    description: "Follow the 12-unit speaking roadmap and audio assessments.",
+    href: "/english-communication",
+    icon: ChatBubbleLeftRightIcon,
+  },
+  {
     key: "structure",
     title: "Plan your answers",
     description: "Say your idea, your reason and an example.",
