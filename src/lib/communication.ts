@@ -62,9 +62,70 @@ export type StartAttemptResponse = {
   uploadUrl: string;
 };
 
+export type EvaluationType =
+  | "llm_rubric"
+  | "llm_star"
+  | "formula_wpm"
+  | "formula_pacing"
+  | "formula_filler";
+
+export type EvaluatorKind = "rubric" | "star";
+
+export type StarAttributeKey = "situation" | "task" | "action" | "result";
+
+export type StarComponentResult = {
+  score: number;
+  weight: number;
+  weighted_score: number;
+  feedback: string;
+  evidence_quotes: string[];
+};
+
+export type StarResult = {
+  framework: "star";
+  framework_version: 1;
+  star_breakdown: Record<StarAttributeKey, StarComponentResult>;
+};
+
+const STAR_KEYS: readonly StarAttributeKey[] = ["situation", "task", "action", "result"];
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isStarComponentResult(value: unknown): value is StarComponentResult {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    isFiniteNumber(obj.score) &&
+    isFiniteNumber(obj.weight) &&
+    isFiniteNumber(obj.weighted_score) &&
+    typeof obj.feedback === "string" &&
+    Array.isArray(obj.evidence_quotes) &&
+    obj.evidence_quotes.every((q) => typeof q === "string")
+  );
+}
+
+/** Validate rawValueJson against the snake_case STAR payload returned by the backend. */
+export function isStarResult(raw: unknown): raw is StarResult {
+  if (!raw || typeof raw !== "object") return false;
+  const obj = raw as Record<string, unknown>;
+  if (obj.framework !== "star" || obj.framework_version !== 1) return false;
+  if (!obj.star_breakdown || typeof obj.star_breakdown !== "object") return false;
+  const breakdown = obj.star_breakdown as Record<string, unknown>;
+  return STAR_KEYS.every((key) => isStarComponentResult(breakdown[key]));
+}
+
+/** Safely parse a STAR breakdown from CriterionResult.rawValueJson, returning null if malformed or legacy. */
+export function parseStarResult(raw: unknown): StarResult | null {
+  return isStarResult(raw) ? raw : null;
+}
+
 export type CriterionResult = {
   criterionKey: string;
   label: string;
+  evaluationType?: EvaluationType | null;
+  evaluatorKind?: EvaluatorKind | null;
   weightSnapshot: number;
   score: number;
   weightedScore: number;
