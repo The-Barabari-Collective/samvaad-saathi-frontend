@@ -244,10 +244,7 @@ export default function CommunicationUnitPage() {
     if (!activeAttemptId) return;
     setRetryingEvaluation(true);
     try {
-      const res = await submitCommunicationAttempt(
-        activeAttemptId,
-        attemptResult?.durationSeconds ?? 0
-      );
+      const res = await submitCommunicationAttempt(activeAttemptId, attemptResult?.durationSeconds);
       setAttemptResult(res);
       setPollError(null);
       setPollRetryNonce((n) => n + 1);

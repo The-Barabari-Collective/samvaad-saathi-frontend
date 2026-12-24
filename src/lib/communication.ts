@@ -148,6 +148,14 @@ export type AttemptResult = {
   completedAt: string | null;
 };
 
+export type StudentProgressResponse = {
+  unitId: number;
+  status: ProgressStatus;
+  lessonCompleted: boolean;
+  assessmentPassed: boolean;
+  bestScore: number | null;
+};
+
 export async function fetchCommunicationUnits(): Promise<StudentUnitSummary[]> {
   return apiClient.get<StudentUnitSummary[]>("v2/communication/units");
 }
@@ -156,8 +164,10 @@ export async function fetchCommunicationUnit(slug: string): Promise<StudentUnitD
   return apiClient.get<StudentUnitDetail>(`v2/communication/units/${encodeURIComponent(slug)}`);
 }
 
-export async function markCommunicationLessonComplete(slug: string): Promise<StudentUnitDetail> {
-  return apiClient.send<StudentUnitDetail>(
+export async function markCommunicationLessonComplete(
+  slug: string
+): Promise<StudentProgressResponse> {
+  return apiClient.send<StudentProgressResponse>(
     "post",
     `v2/communication/units/${encodeURIComponent(slug)}/progress`,
     { lessonCompleted: true }
@@ -193,11 +203,17 @@ export async function uploadAudioToPresignedUrl(
 
 export async function submitCommunicationAttempt(
   attemptId: number,
-  durationSeconds: number
+  durationSeconds?: number | null
 ): Promise<AttemptResult> {
-  return apiClient.send<AttemptResult>("post", `v2/communication/attempts/${attemptId}/submit`, {
-    durationSeconds,
-  });
+  const body =
+    typeof durationSeconds === "number" && Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? { durationSeconds }
+      : {};
+  return apiClient.send<AttemptResult>(
+    "post",
+    `v2/communication/attempts/${attemptId}/submit`,
+    body
+  );
 }
 
 export async function fetchCommunicationAttempt(attemptId: number): Promise<AttemptResult> {

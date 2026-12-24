@@ -62,11 +62,10 @@ const baseUnit = {
   position: 1,
   slug: "unit-1",
   title: "Self Introduction",
-  status: "published" as const,
-  isUnlocked: true,
   progressStatus: "assessment_processing" as const,
   lessonCompleted: true,
   assessmentPassed: false,
+  bestScore: null,
   introContent: "Introduce yourself clearly.",
   tipsJson: ["Speak slowly"],
   youtubeVideoId: null,
@@ -79,20 +78,16 @@ const baseUnit = {
   latestAttempt: {
     attemptId: 42,
     unitId: 1,
-    attemptNumber: 1,
     status: "submitted" as const,
-    durationSeconds: 20,
+    failureCode: null,
     transcript: null,
-    wpm: null,
-    overallScore: null,
-    overallPercentage: null,
+    durationSeconds: 20,
+    finalScore: null,
     passed: null,
-    summaryFeedback: null,
-    failureReason: null,
     nextUnitUnlocked: false,
     criterionResults: [],
     createdAt: "2026-12-20T10:00:00Z",
-    scoredAt: null,
+    completedAt: null,
   },
 };
 
@@ -197,5 +192,41 @@ describe("EnglishCommunicationUnitPage", () => {
     expect(mockStart).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /1\. Lesson & Video/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Back to Lesson/i })).toBeDisabled();
+  });
+
+  it("does not pass 0 durationSeconds when retrying evaluation with null duration", async () => {
+    const nullDurationAttempt = {
+      ...baseUnit.latestAttempt,
+      durationSeconds: null,
+    };
+    mocks.fetchCommunicationUnit.mockResolvedValue({
+      ...baseUnit,
+      latestAttempt: nullDurationAttempt,
+    });
+    mocks.fetchCommunicationAttempt.mockRejectedValue(new Error("Network error"));
+    mocks.submitCommunicationAttempt.mockResolvedValue(nullDurationAttempt);
+
+    renderPage();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+
+    const retryBtn = screen.getByRole("button", { name: /Retry evaluation/i });
+    await act(async () => {
+      fireEvent.click(retryBtn);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(mocks.submitCommunicationAttempt).toHaveBeenCalledWith(42, null);
   });
 });
