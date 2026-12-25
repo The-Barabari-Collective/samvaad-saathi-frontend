@@ -130,6 +130,12 @@ export default function CommunicationUnitPage() {
   const analysisRef = useRef<AudioAnalysisContext | null>(null);
   const animationRef = useRef<(() => void) | null>(null);
   const recognitionRef = useRef<Recognition | null>(null);
+  const pendingSubmissionIdRef = useRef<string | null>(null);
+  const pendingAttemptRef = useRef<{
+    attemptId: number;
+    uploadUrl: string;
+    uploaded: boolean;
+  } | null>(null);
 
   const stopVisuals = () => {
     animationRef.current?.();
@@ -355,6 +361,8 @@ export default function CommunicationUnitPage() {
       };
 
       setAudioBlob(null);
+      pendingSubmissionIdRef.current = null;
+      pendingAttemptRef.current = null;
       if (audioUrl) {
         URL.revokeObjectURL(audioUrl);
         setAudioUrl(null);
@@ -418,6 +426,8 @@ export default function CommunicationUnitPage() {
   const handleResetRecording = () => {
     stopVisuals();
     setAudioBlob(null);
+    pendingSubmissionIdRef.current = null;
+    pendingAttemptRef.current = null;
     setCaption("");
     setWaveformBars(Array(20).fill(8));
     if (audioUrl) {
@@ -452,16 +462,30 @@ export default function CommunicationUnitPage() {
 
     setSubmitting(true);
     try {
-      const submissionId = crypto.randomUUID();
-      const start = await createCommunicationAttempt(slug, submissionId, audioMimeType);
-      await uploadAudioToPresignedUrl(start.uploadUrl, audioBlob, audioMimeType);
+      if (!pendingSubmissionIdRef.current) {
+        pendingSubmissionIdRef.current = crypto.randomUUID();
+      }
+      const submissionId = pendingSubmissionIdRef.current;
+
+      if (!pendingAttemptRef.current?.uploaded) {
+        const start = await createCommunicationAttempt(slug, submissionId, audioMimeType);
+        pendingAttemptRef.current = {
+          attemptId: start.attemptId,
+          uploadUrl: start.uploadUrl,
+          uploaded: false,
+        };
+        await uploadAudioToPresignedUrl(start.uploadUrl, audioBlob, audioMimeType);
+        pendingAttemptRef.current.uploaded = true;
+      }
+
+      const attemptId = pendingAttemptRef.current.attemptId;
       const submitted = await submitCommunicationAttempt(
-        start.attemptId,
+        attemptId,
         Math.min(recordedSec, unit.maxDurationSec)
       );
       setAbandonedAttemptId(null);
       setAttemptResult(submitted);
-      setActiveAttemptId(start.attemptId);
+      setActiveAttemptId(attemptId);
       handleResetRecording();
       toast.success("Audio submitted! Evaluating your response...");
     } catch (err) {
