@@ -1,5 +1,7 @@
 /** Keep section selection consistent when opening a drill or feedback directly. */
 export function workspaceSection(path: string): string {
+  if (path === "/english-communication" || path.startsWith("/english-communication/"))
+    return "/english-communication";
   if (
     [
       "/structure-your-answer",
