@@ -474,7 +474,13 @@ export default function CommunicationUnitPage() {
           uploadUrl: start.uploadUrl,
           uploaded: false,
         };
-        await uploadAudioToPresignedUrl(start.uploadUrl, audioBlob, audioMimeType);
+        await uploadAudioToPresignedUrl(
+          start.uploadUrl,
+          audioBlob,
+          audioMimeType,
+          start.uploadFields,
+          start.maxAudioBytes
+        );
         pendingAttemptRef.current.uploaded = true;
       }
 

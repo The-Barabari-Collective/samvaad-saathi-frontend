@@ -60,6 +60,8 @@ export type StartAttemptResponse = {
   status: AttemptStatus;
   audioObjectKey: string;
   uploadUrl: string;
+  uploadFields?: Record<string, string>;
+  maxAudioBytes?: number;
 };
 
 export type EvaluationType =
@@ -189,8 +191,29 @@ export async function createCommunicationAttempt(
 export async function uploadAudioToPresignedUrl(
   uploadUrl: string,
   audioBlob: Blob,
-  contentType: string
+  contentType: string,
+  uploadFields?: Record<string, string>,
+  maxAudioBytes?: number
 ): Promise<void> {
+  if (maxAudioBytes && audioBlob.size > maxAudioBytes) {
+    const maxMb = Math.round(maxAudioBytes / (1024 * 1024));
+    throw new Error(`Recording exceeds the ${maxMb} MB upload limit.`);
+  }
+  if (uploadFields && Object.keys(uploadFields).length > 0) {
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(uploadFields)) {
+      formData.append(key, value);
+    }
+    formData.append("file", audioBlob);
+    const res = await fetch(uploadUrl, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      throw new Error(`Audio upload failed (${res.status})`);
+    }
+    return;
+  }
   const res = await fetch(uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": contentType },
