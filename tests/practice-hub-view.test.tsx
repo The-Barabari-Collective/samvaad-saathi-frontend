@@ -1,11 +1,21 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PracticeHubView } from "@/components/practice/PracticeHub";
 import { practiceHub } from "./fixtures/practice-hub";
+const mocks = vi.hoisted(() => ({
+  fetchCommunicationUnits: vi.fn(),
+}));
+vi.mock("@/lib/communication", () => ({
+  fetchCommunicationUnits: mocks.fetchCommunicationUnits,
+}));
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
 vi.mock("@/lib/posthog/tracking.utils", () => ({ trackButtonClick: vi.fn() }));
+beforeEach(() => {
+  mocks.fetchCommunicationUnits.mockReset();
+  mocks.fetchCommunicationUnits.mockResolvedValue([]);
+});
 afterEach(() => vi.useRealTimers());
 function view(
   status: "ready" | "refreshing" | "loading" | "error",
@@ -107,4 +117,31 @@ it("keeps skills and assignments out of mock interviews while Coaching has no mo
   expect(screen.getByRole("link", { name: /Warm-up chat/ })).toBeInTheDocument();
   expect(screen.queryAllByRole("link", { name: "Start mock interview" })).toHaveLength(1);
   coaching.unmount();
+});
+
+it("hides English Communication card when there are zero units and shows it when units exist (S8)", async () => {
+  mocks.fetchCommunicationUnits.mockResolvedValueOnce([]);
+  const emptyRender = render(view("ready", practiceHub(), "coaching"));
+  await waitFor(() => {
+    expect(mocks.fetchCommunicationUnits).toHaveBeenCalledTimes(1);
+  });
+  expect(emptyRender.queryByRole("link", { name: /English Communication/i })).toBeNull();
+  emptyRender.unmount();
+
+  mocks.fetchCommunicationUnits.mockResolvedValueOnce([
+    {
+      id: 1,
+      position: 1,
+      slug: "unit-1",
+      title: "Self Introduction",
+      progressStatus: "not_started",
+      lessonCompleted: false,
+      assessmentPassed: false,
+      bestScore: null,
+    },
+  ]);
+  const populatedRender = render(view("ready", practiceHub(), "coaching"));
+  expect(
+    await populatedRender.findByRole("link", { name: /English Communication/i })
+  ).toBeVisible();
 });

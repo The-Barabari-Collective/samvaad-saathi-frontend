@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeading from "@/components/studio/PageHeading";
+import { fetchCommunicationUnits } from "@/lib/communication";
 import {
   focusProgress,
   savedPracticeExpired,
@@ -222,6 +223,21 @@ export function PracticeHubView({
   const verified = status === "ready" ? hub : null;
   const showMock = area !== "coaching";
   const showCoaching = area !== "mock";
+  const [hasCommunicationUnits, setHasCommunicationUnits] = useState(false);
+  useEffect(() => {
+    if (!showCoaching) return;
+    let cancelled = false;
+    fetchCommunicationUnits()
+      .then((units) => {
+        if (!cancelled) setHasCommunicationUnits(Array.isArray(units) && units.length > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setHasCommunicationUnits(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showCoaching]);
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 pb-8 [overflow-wrap:anywhere]">
       <PageHeading
@@ -264,7 +280,9 @@ export function PracticeHubView({
               </h3>
             </div>
             <div className="ws-skill-grid">
-              {MODULES.map((module) => {
+              {MODULES.filter(
+                (module) => module.key !== "english_communication" || hasCommunicationUnits
+              ).map((module) => {
                 const Icon = module.icon;
                 return (
                   <Link

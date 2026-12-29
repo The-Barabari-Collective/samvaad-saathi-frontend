@@ -27,11 +27,14 @@ import {
 } from "@/lib/audio-utils";
 import {
   type AttemptResult,
+  type CriterionResult,
+  type StarAttributeKey,
   createCommunicationAttempt,
   fetchCommunicationAttempt,
   fetchCommunicationUnit,
   fetchCommunicationUnits,
   markCommunicationLessonComplete,
+  parseStarResult,
   submitCommunicationAttempt,
   uploadAudioToPresignedUrl,
 } from "@/lib/communication";
@@ -66,13 +69,80 @@ function pickSupportedMimeType(): string {
   return "audio/webm";
 }
 
+const DEFAULT_FAILURE_MESSAGE = "Something went wrong on our side, please record again.";
+
 const FAILURE_MESSAGES: Record<string, string> = {
   NO_USABLE_SPEECH:
     "We could not detect clear speech in your recording. Please check your microphone and speak clearly.",
+  AUDIO_EMPTY: "Your recording appears to be empty. Please check your microphone and record again.",
   DURATION_OUT_OF_RANGE:
-    "Your recording length was outside the allowed duration range for this unit. Please try again.",
-  TRANSCRIPTION_ERROR: "Speech transcription hit a temporary issue. Please try submitting again.",
+    "Your recording length was outside the allowed duration range for this unit. Please record again.",
+  TRANSCRIPTION_ERROR: "Speech transcription hit a temporary issue. Please try recording again.",
+  MISSING_CRITERIA: DEFAULT_FAILURE_MESSAGE,
+  INVALID_CRITERION_CONFIG: DEFAULT_FAILURE_MESSAGE,
+  UNSUPPORTED_CRITERION_METHOD: DEFAULT_FAILURE_MESSAGE,
 };
+
+const STAR_LABELS: Record<StarAttributeKey, string> = {
+  situation: "Situation",
+  task: "Task",
+  action: "Action",
+  result: "Result",
+};
+
+function getFormulaMetrics(cr: CriterionResult): Array<{ label: string; value: string }> {
+  const raw = cr.rawValueJson;
+  if (!raw || typeof raw !== "object") return [];
+  const num = (key: string) =>
+    typeof raw[key] === "number" && Number.isFinite(raw[key] as number)
+      ? (raw[key] as number)
+      : null;
+
+  if (cr.evaluationType === "formula_wpm" || "wpm" in raw) {
+    const metrics: Array<{ label: string; value: string }> = [];
+    const wpm = num("wpm");
+    const minWpm = num("ideal_min_wpm");
+    const maxWpm = num("ideal_max_wpm");
+    const words = num("word_count");
+    if (wpm !== null) metrics.push({ label: "Speed", value: `${wpm} WPM` });
+    if (minWpm !== null && maxWpm !== null) {
+      metrics.push({ label: "Target", value: `${Math.round(minWpm)}–${Math.round(maxWpm)} WPM` });
+    }
+    if (words !== null) metrics.push({ label: "Words", value: String(words) });
+    return metrics;
+  }
+
+  if (cr.evaluationType === "formula_pacing" || "long_pause_count" in raw) {
+    const metrics: Array<{ label: string; value: string }> = [];
+    const pauses = num("long_pause_count");
+    const longest = num("longest_pause_sec");
+    const idealPct = num("ideal_pace_pct");
+    if (pauses !== null) metrics.push({ label: "Long pauses", value: String(pauses) });
+    if (longest !== null && longest > 0)
+      metrics.push({ label: "Longest pause", value: `${longest}s` });
+    if (idealPct !== null)
+      metrics.push({ label: "Steady pace", value: `${Math.round(idealPct)}%` });
+    return metrics;
+  }
+
+  if (cr.evaluationType === "formula_filler" || "total_fillers" in raw) {
+    const metrics: Array<{ label: string; value: string }> = [];
+    const total = num("total_fillers");
+    const perMin = num("fillers_per_minute");
+    if (total !== null) metrics.push({ label: "Fillers", value: String(total) });
+    if (perMin !== null) metrics.push({ label: "Rate", value: `${perMin}/min` });
+    if (raw.detected_terms && typeof raw.detected_terms === "object") {
+      const top = Object.entries(raw.detected_terms as Record<string, unknown>)
+        .filter(([, count]) => typeof count === "number" && Number.isFinite(count) && count > 0)
+        .slice(0, 3)
+        .map(([term, count]) => `"${term}" (${count}x)`);
+      if (top.length > 0) metrics.push({ label: "Words", value: top.join(", ") });
+    }
+    return metrics;
+  }
+
+  return [];
+}
 
 export default function CommunicationUnitPage() {
   const params = useParams<{ slug: string }>();
@@ -406,8 +476,8 @@ export default function CommunicationUnitPage() {
       startMsRef.current = Date.now();
       actualDurationSecRef.current = 0;
       setElapsedSec(0);
-      setRecording(true);
       recorder.start(250);
+      setRecording(true);
 
       timerRef.current = setInterval(() => {
         const elapsedMs = Date.now() - startMsRef.current;
@@ -417,9 +487,24 @@ export default function CommunicationUnitPage() {
           stopRecording();
         }
       }, 250);
-    } catch {
+    } catch (err) {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
       stopVisuals();
-      toast.error("Microphone access was denied. Please allow mic permissions and try again.");
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      setRecording(false);
+      const errName = err instanceof Error ? err.name : (err as { name?: string })?.name;
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        toast.error("Microphone access was denied. Please allow mic permissions and try again.");
+      } else if (errName === "NotFoundError") {
+        toast.error("No microphone was found. Please connect a microphone and try again.");
+      } else {
+        toast.error("Could not start audio recording in this browser. Please try again.");
+      }
     }
   };
 
@@ -503,16 +588,22 @@ export default function CommunicationUnitPage() {
 
   if (unitQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+      <div className="w-full space-y-6">
         <div className="h-16 animate-pulse rounded-2xl bg-slate-100" />
         <div className="h-64 animate-pulse rounded-2xl bg-slate-100" />
       </div>
     );
   }
 
-  const errStatus = (unitQuery.error as { response?: { status?: number } })?.response?.status;
+  const errResponse = (
+    unitQuery.error as {
+      response?: { status?: number; data?: { detail?: { code?: string } } };
+    }
+  )?.response;
+  const errStatus = errResponse?.status;
+  const errCode = errResponse?.data?.detail?.code;
 
-  if (errStatus === 403) {
+  if (errStatus === 403 && errCode === "UNIT_LOCKED") {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12 text-center sm:px-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
@@ -562,7 +653,7 @@ export default function CommunicationUnitPage() {
   const isEvaluating = reportData?.status === "submitted" || reportData?.status === "processing";
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+    <div className="w-full space-y-6">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -921,8 +1012,7 @@ export default function CommunicationUnitPage() {
                 <div>
                   <p className="font-semibold">Evaluation could not complete</p>
                   <p className="mt-0.5">
-                    {FAILURE_MESSAGES[reportData.failureCode ?? ""] ??
-                      "Please check your microphone and try recording again."}
+                    {FAILURE_MESSAGES[reportData.failureCode ?? ""] ?? DEFAULT_FAILURE_MESSAGE}
                   </p>
                 </div>
               </div>
@@ -983,7 +1073,7 @@ export default function CommunicationUnitPage() {
                     <ArrowPathIcon className="h-4 w-4" />
                     Redo Assessment
                   </button>
-                  {reportData.passed && nextUnit && (
+                  {reportData.passed && reportData.nextUnitUnlocked && nextUnit && (
                     <Link
                       href={`/english-communication/${encodeURIComponent(nextUnit.slug)}`}
                       className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
@@ -1012,27 +1102,90 @@ export default function CommunicationUnitPage() {
                     Category Breakdown
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    {reportData.criterionResults.map((cr) => (
-                      <div
-                        key={cr.criterionKey}
-                        className="rounded-xl border border-slate-200 bg-white p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-bold text-slate-900">
-                            {cr.label}
-                            <span className="ml-1.5 text-xs font-normal text-slate-500">
-                              ({cr.weightSnapshot}%)
+                    {reportData.criterionResults.map((cr) => {
+                      const starResult = parseStarResult(cr.rawValueJson);
+                      const formulaMetrics = starResult ? [] : getFormulaMetrics(cr);
+                      return (
+                        <div
+                          key={cr.criterionKey}
+                          className={`rounded-xl border border-slate-200 bg-white p-4 ${
+                            starResult ? "sm:col-span-2" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-slate-900">
+                              {cr.label}
+                              <span className="ml-1.5 text-xs font-normal text-slate-500">
+                                ({cr.weightSnapshot}%)
+                              </span>
+                            </p>
+                            <span className="text-sm font-extrabold text-indigo-600">
+                              {Math.round(cr.score ?? 0)}%
                             </span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                            {cr.feedback}
                           </p>
-                          <span className="text-sm font-extrabold text-indigo-600">
-                            {Math.round(cr.score ?? 0)}%
-                          </span>
+
+                          {formulaMetrics.length > 0 && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {formulaMetrics.map((metric) => (
+                                <span
+                                  key={metric.label}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80"
+                                >
+                                  <span className="text-slate-500">{metric.label}:</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {metric.value}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {starResult && (
+                            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                              {(Object.keys(STAR_LABELS) as StarAttributeKey[]).map((key) => {
+                                const comp = starResult.star_breakdown[key];
+                                return (
+                                  <div
+                                    key={key}
+                                    className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-xs font-bold text-slate-900">
+                                        {STAR_LABELS[key]}
+                                        <span className="ml-1 font-normal text-slate-500">
+                                          ({comp.weight}%)
+                                        </span>
+                                      </p>
+                                      <span className="text-xs font-bold text-indigo-600">
+                                        {Math.round(comp.score)}%
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                      {comp.feedback}
+                                    </p>
+                                    {comp.evidence_quotes.length > 0 && (
+                                      <div className="mt-1.5 space-y-1">
+                                        {comp.evidence_quotes.map((quote, idx) => (
+                                          <p
+                                            key={idx}
+                                            className="border-l-2 border-indigo-200 pl-2 text-[11px] italic text-slate-500"
+                                          >
+                                            &ldquo;{quote}&rdquo;
+                                          </p>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                          {cr.feedback}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
