@@ -82,6 +82,8 @@ const files = [
   "src/hooks/useInterviewAnswer.ts",
   "src/hooks/useQuestionAttempt.ts",
   "src/app/(protected)/interview/_components/Footer.tsx",
+  "src/lib/communication.ts",
+  "src/app/(protected)/english-communication/**/*.tsx",
   "tests/**/*.ts",
   "tests/**/*.tsx",
 ];

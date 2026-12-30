@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   HomeIcon,
   AcademicCapIcon,
+  ChatBubbleLeftRightIcon,
   ClockIcon,
   ShieldCheckIcon,
   DocumentTextIcon,
@@ -13,6 +14,7 @@ import {
   ChevronDoubleRightIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useCommunicationUnits } from "@/lib/communication";
 import { workspaceSection } from "@/lib/workspace-navigation";
 import TopNav from "@/components/TopNav";
 import BottomNav from "@/components/BottomNav";
@@ -22,6 +24,11 @@ import { parseToday, useToday } from "./NextStep";
 const destinations = [
   { href: "/home", label: "Home", icon: HomeIcon },
   { href: "/coaching", label: "Practice", icon: AcademicCapIcon },
+  {
+    href: "/english-communication",
+    label: "English Communication",
+    icon: ChatBubbleLeftRightIcon,
+  },
   { href: "/assessments", label: "Assessments", icon: ShieldCheckIcon, assigned: true },
   { href: "/history", label: "Progress", icon: ClockIcon },
   { href: "/ai-resume", label: "Resume", icon: DocumentTextIcon },
@@ -30,6 +37,7 @@ const titles: Record<string, string> = {
   home: "Home",
   practice: "Learning workspace",
   coaching: "Practice",
+  "english-communication": "English Communication",
   "mock-interviews": "Practice",
   history: "Progress",
   profile: "Profile",
@@ -55,6 +63,10 @@ export default function StudentShell({ children }: { children: React.ReactNode }
   const known = today.isError ? null : parseToday(today.data);
   // Show Assessments unless we know nothing is assigned, so a failed check never hides it.
   const showAssessments = !known || known.has_assessments || selectedSection === "/assessments";
+  const communicationUnitsQuery = useCommunicationUnits(Boolean(user?.userId));
+  const hasCommunicationUnits =
+    Array.isArray(communicationUnitsQuery.data) && communicationUnitsQuery.data.length > 0;
+  const showCommunication = hasCommunicationUnits || selectedSection === "/english-communication";
   const [compact, setCompact] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
@@ -105,7 +117,11 @@ export default function StudentShell({ children }: { children: React.ReactNode }
       <nav aria-label={mobile ? "Mobile workspace navigation" : "Student navigation"}>
         <ul className="student-nav-list">
           {destinations
-            .filter((item) => !item.assigned || showAssessments)
+            .filter(
+              (item) =>
+                (!item.assigned || showAssessments) &&
+                (item.href !== "/english-communication" || showCommunication)
+            )
             .map(({ href, label, icon: Icon }) => (
               <li key={href}>
                 <Link

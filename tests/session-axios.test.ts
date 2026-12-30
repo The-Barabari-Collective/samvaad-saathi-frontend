@@ -40,6 +40,15 @@ describe("explicit cookie Axios transport", () => {
     expect(adapter.mock.calls[0][0].headers.has("X-CSRF-Token")).toBe(false);
   });
   it.each([
+    "v2/communication/units",
+    "v2/communication/units/unit-1/progress",
+    "v2/communication/attempts/42/submit",
+  ])("allows communication endpoint %s", async (path) => {
+    const { api, adapter } = setup();
+    await api.get(path);
+    expect(adapter).toHaveBeenCalledOnce();
+  });
+  it.each([
     "https://evil.test/api/practice/hub",
     "//evil.test/api/practice",
     "../practice/hub",

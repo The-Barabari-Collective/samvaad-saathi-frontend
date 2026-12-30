@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeading from "@/components/studio/PageHeading";
+import { useCommunicationUnits } from "@/lib/communication";
 import {
   focusProgress,
   savedPracticeExpired,
@@ -21,6 +22,13 @@ import { useEffect, useState } from "react";
 
 export type LearningArea = "mock" | "coaching" | "legacy";
 const MODULES = [
+  {
+    key: "english_communication",
+    title: "English Communication",
+    description: "Follow the 12-unit speaking roadmap and audio assessments.",
+    href: "/english-communication",
+    icon: ChatBubbleLeftRightIcon,
+  },
   {
     key: "structure",
     title: "Plan your answers",
@@ -215,6 +223,9 @@ export function PracticeHubView({
   const verified = status === "ready" ? hub : null;
   const showMock = area !== "coaching";
   const showCoaching = area !== "mock";
+  const communicationUnitsQuery = useCommunicationUnits(showCoaching);
+  const hasCommunicationUnits =
+    Array.isArray(communicationUnitsQuery.data) && communicationUnitsQuery.data.length > 0;
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 pb-8 [overflow-wrap:anywhere]">
       <PageHeading
@@ -257,7 +268,9 @@ export function PracticeHubView({
               </h3>
             </div>
             <div className="ws-skill-grid">
-              {MODULES.map((module) => {
+              {MODULES.filter(
+                (module) => module.key !== "english_communication" || hasCommunicationUnits
+              ).map((module) => {
                 const Icon = module.icon;
                 return (
                   <Link

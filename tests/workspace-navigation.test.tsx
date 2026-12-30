@@ -1,7 +1,26 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useEffect, useState } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StudentShell from "@/components/workspace/StudentShell";
 const fixture = vi.hoisted(() => ({ path: "/home", bulk: false }));
+const commMocks = vi.hoisted(() => ({ fetchCommunicationUnits: vi.fn() }));
+vi.mock("@/lib/communication", () => ({
+  fetchCommunicationUnits: commMocks.fetchCommunicationUnits,
+  useCommunicationUnits: (enabled = true) => {
+    const [data, setData] = useState<unknown[] | undefined>(undefined);
+    useEffect(() => {
+      if (!enabled) return;
+      let cancelled = false;
+      commMocks.fetchCommunicationUnits().then((units: unknown[]) => {
+        if (!cancelled) setData(units);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [enabled]);
+    return { data };
+  },
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => fixture.path }));
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
@@ -12,7 +31,7 @@ vi.mock("next/image", () => ({
   ),
 }));
 vi.mock("@/components/providers/auth-provider", () => ({
-  useAuth: () => ({ user: { authorizedUser: { canUseBulkAts: fixture.bulk } } }),
+  useAuth: () => ({ user: { userId: 1, authorizedUser: { canUseBulkAts: fixture.bulk } } }),
 }));
 vi.mock("@/lib/posthog/tracking.utils", () => ({ trackBottomNavClick: vi.fn() }));
 vi.mock("@/components/workspace/NextStep", () => ({
@@ -20,6 +39,8 @@ vi.mock("@/components/workspace/NextStep", () => ({
   parseToday: () => null,
 }));
 beforeEach(() => {
+  commMocks.fetchCommunicationUnits.mockReset();
+  commMocks.fetchCommunicationUnits.mockResolvedValue([]);
   const records = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => records.get(key) ?? null,
@@ -200,4 +221,41 @@ it("keeps assessment setup outside mock interviews while mock setup has a clear 
   expect(
     within(screen.getByRole("main")).getByRole("link", { name: "Back to Home" })
   ).toHaveAttribute("href", "/home");
+});
+
+it("hides English Communication nav entry with zero units and shows it when units exist (S8)", async () => {
+  commMocks.fetchCommunicationUnits.mockResolvedValueOnce([]);
+  const emptyShell = render(
+    <StudentShell>
+      <h1>Home</h1>
+    </StudentShell>
+  );
+  await waitFor(() => {
+    expect(commMocks.fetchCommunicationUnits).toHaveBeenCalledTimes(1);
+  });
+  const emptyNav = screen.getByRole("navigation", { name: "Student navigation" });
+  expect(within(emptyNav).queryByRole("link", { name: "English Communication" })).toBeNull();
+  emptyShell.unmount();
+
+  commMocks.fetchCommunicationUnits.mockResolvedValueOnce([
+    {
+      id: 1,
+      position: 1,
+      slug: "unit-1",
+      title: "Self Introduction",
+      progressStatus: "not_started",
+      lessonCompleted: false,
+      assessmentPassed: false,
+      bestScore: null,
+    },
+  ]);
+  render(
+    <StudentShell>
+      <h1>Home</h1>
+    </StudentShell>
+  );
+  const populatedNav = screen.getByRole("navigation", { name: "Student navigation" });
+  expect(
+    await within(populatedNav).findByRole("link", { name: "English Communication" })
+  ).toHaveAttribute("href", "/english-communication");
 });
