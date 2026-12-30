@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-config/src/instance";
 
 export type ProgressStatus =
@@ -160,6 +161,18 @@ export type StudentProgressResponse = {
 
 export async function fetchCommunicationUnits(): Promise<StudentUnitSummary[]> {
   return apiClient.get<StudentUnitSummary[]>("v2/communication/units");
+}
+
+export const COMMUNICATION_UNITS_QUERY_KEY = ["student-communication-units"] as const;
+
+export function useCommunicationUnits(enabled = true) {
+  return useQuery({
+    queryKey: COMMUNICATION_UNITS_QUERY_KEY,
+    queryFn: fetchCommunicationUnits,
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
 }
 
 export async function fetchCommunicationUnit(slug: string): Promise<StudentUnitDetail> {

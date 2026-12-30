@@ -14,7 +14,7 @@ import {
   ChevronDoubleRightIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "@/components/providers/auth-provider";
-import { fetchCommunicationUnits } from "@/lib/communication";
+import { useCommunicationUnits } from "@/lib/communication";
 import { workspaceSection } from "@/lib/workspace-navigation";
 import TopNav from "@/components/TopNav";
 import BottomNav from "@/components/BottomNav";
@@ -63,24 +63,9 @@ export default function StudentShell({ children }: { children: React.ReactNode }
   const known = today.isError ? null : parseToday(today.data);
   // Show Assessments unless we know nothing is assigned, so a failed check never hides it.
   const showAssessments = !known || known.has_assessments || selectedSection === "/assessments";
-  const [hasCommunicationUnits, setHasCommunicationUnits] = useState(false);
-  useEffect(() => {
-    if (!user?.userId) {
-      setHasCommunicationUnits(false);
-      return;
-    }
-    let cancelled = false;
-    fetchCommunicationUnits()
-      .then((units) => {
-        if (!cancelled) setHasCommunicationUnits(Array.isArray(units) && units.length > 0);
-      })
-      .catch(() => {
-        if (!cancelled) setHasCommunicationUnits(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.userId]);
+  const communicationUnitsQuery = useCommunicationUnits(Boolean(user?.userId));
+  const hasCommunicationUnits =
+    Array.isArray(communicationUnitsQuery.data) && communicationUnitsQuery.data.length > 0;
   const showCommunication = hasCommunicationUnits || selectedSection === "/english-communication";
   const [compact, setCompact] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

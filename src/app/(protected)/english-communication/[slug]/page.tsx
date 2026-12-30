@@ -26,17 +26,18 @@ import {
   startWaveformAnimation,
 } from "@/lib/audio-utils";
 import {
+  COMMUNICATION_UNITS_QUERY_KEY,
   type AttemptResult,
   type CriterionResult,
   type StarAttributeKey,
   createCommunicationAttempt,
   fetchCommunicationAttempt,
   fetchCommunicationUnit,
-  fetchCommunicationUnits,
   markCommunicationLessonComplete,
   parseStarResult,
   submitCommunicationAttempt,
   uploadAudioToPresignedUrl,
+  useCommunicationUnits,
 } from "@/lib/communication";
 
 interface Recognition {
@@ -155,10 +156,7 @@ export default function CommunicationUnitPage() {
     retry: false,
   });
 
-  const roadmapQuery = useQuery({
-    queryKey: ["student-communication-units"],
-    queryFn: fetchCommunicationUnits,
-  });
+  const roadmapQuery = useCommunicationUnits();
 
   const unit = unitQuery.data;
 
@@ -294,7 +292,7 @@ export default function CommunicationUnitPage() {
             queryKey: ["student-communication-unit", slug],
           });
           await queryClient.invalidateQueries({
-            queryKey: ["student-communication-units"],
+            queryKey: COMMUNICATION_UNITS_QUERY_KEY,
           });
         }
       } catch {
@@ -359,7 +357,7 @@ export default function CommunicationUnitPage() {
           queryKey: ["student-communication-unit", slug],
         });
         await queryClient.invalidateQueries({
-          queryKey: ["student-communication-units"],
+          queryKey: COMMUNICATION_UNITS_QUERY_KEY,
         });
       } catch (err) {
         toast.error(extractApiErrorMessage(err, "Could not update progress"));

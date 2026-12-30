@@ -7,13 +7,12 @@ import {
   PlayIcon,
   SparklesIcon,
 } from "@heroicons/react/24/solid";
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import PageHeading from "@/components/studio/PageHeading";
 import {
-  fetchCommunicationUnits,
   type ProgressStatus,
   type StudentUnitSummary,
+  useCommunicationUnits,
 } from "@/lib/communication";
 
 const STATUS_META: Record<ProgressStatus, { label: string; badgeClass: string; cta: string }> = {
@@ -50,10 +49,7 @@ export default function EnglishCommunicationRoadmapPage() {
     isLoading,
     isError,
     refetch,
-  } = useQuery({
-    queryKey: ["student-communication-units"],
-    queryFn: fetchCommunicationUnits,
-  });
+  } = useCommunicationUnits();
 
   const sortedUnits = [...units].sort((a, b) => a.position - b.position);
   const completedCount = sortedUnits.filter((u) => u.progressStatus === "completed").length;

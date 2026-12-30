@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PracticeHubView } from "@/components/practice/PracticeHub";
@@ -7,6 +8,20 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/communication", () => ({
   fetchCommunicationUnits: mocks.fetchCommunicationUnits,
+  useCommunicationUnits: (enabled = true) => {
+    const [data, setData] = useState<unknown[] | undefined>(undefined);
+    useEffect(() => {
+      if (!enabled) return;
+      let cancelled = false;
+      mocks.fetchCommunicationUnits().then((units: unknown[]) => {
+        if (!cancelled) setData(units);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [enabled]);
+    return { data };
+  },
 }));
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,

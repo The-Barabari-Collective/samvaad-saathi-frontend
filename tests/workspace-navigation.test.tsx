@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StudentShell from "@/components/workspace/StudentShell";
@@ -5,6 +6,20 @@ const fixture = vi.hoisted(() => ({ path: "/home", bulk: false }));
 const commMocks = vi.hoisted(() => ({ fetchCommunicationUnits: vi.fn() }));
 vi.mock("@/lib/communication", () => ({
   fetchCommunicationUnits: commMocks.fetchCommunicationUnits,
+  useCommunicationUnits: (enabled = true) => {
+    const [data, setData] = useState<unknown[] | undefined>(undefined);
+    useEffect(() => {
+      if (!enabled) return;
+      let cancelled = false;
+      commMocks.fetchCommunicationUnits().then((units: unknown[]) => {
+        if (!cancelled) setData(units);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [enabled]);
+    return { data };
+  },
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => fixture.path }));
 vi.mock("next/link", () => ({
